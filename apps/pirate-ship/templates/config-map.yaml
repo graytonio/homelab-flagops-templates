@@ -17,6 +17,7 @@ data:
             <LogLevel>info</LogLevel>
             <SslCertPath></SslCertPath>
             <SslCertPassword></SslCertPassword>
+            <SslKeyPath></SslKeyPath>
             <UrlBase></UrlBase>
             <InstanceName>Radarr</InstanceName>
             <UpdateMechanism>Docker</UpdateMechanism>

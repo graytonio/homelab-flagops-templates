@@ -1,0 +1,35 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: obsidian-livesync-couchdb-ini
+data:
+  # Settings Self-hosted LiveSync expects (single node, login required,
+  # large requests/documents, CORS for the Obsidian desktop and mobile apps).
+  # Loaded from local.d before docker.ini, which the image writes with the
+  # admin user from COUCHDB_USER / COUCHDB_PASSWORD on every start.
+  10-livesync.ini: |
+    [couchdb]
+    single_node = true
+    ; Fixed so the server identity survives restarts (docker.ini isn't persisted).
+    uuid = d66a022b1be9471eb62c485d9bfe1ec0
+    max_document_size = 50000000
+
+    [chttpd]
+    require_valid_user = true
+    max_http_request_size = 4294967296
+    enable_cors = true
+
+    [chttpd_auth]
+    require_valid_user = true
+    authentication_redirect = /_utils/session.html
+
+    [httpd]
+    WWW-Authenticate = Basic realm="couchdb"
+    enable_cors = true
+
+    [cors]
+    origins = app://obsidian.md,capacitor://localhost,http://localhost
+    credentials = true
+    headers = accept, authorization, content-type, origin, referer
+    methods = GET, PUT, POST, HEAD, DELETE
+    max_age = 3600

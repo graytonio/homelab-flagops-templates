@@ -8,6 +8,16 @@
 couchdbAdminSecret: obsidian-livesync-couchdb
 
 livesync:
+  # Run as CouchDB's own uid. As root, the image's entrypoint tries to chown
+  # everything under /opt/couchdb, fails on the read-only ConfigMap file and
+  # exits 1. fsGroup makes the fresh, root-owned Longhorn volume writable.
+  defaultPodOptions:
+    securityContext:
+      runAsUser: 5984
+      runAsGroup: 5984
+      fsGroup: 5984
+      fsGroupChangePolicy: OnRootMismatch
+
   controllers:
     main:
       enabled: true

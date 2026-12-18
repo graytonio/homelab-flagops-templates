@@ -338,8 +338,9 @@ ArgoCD's own redis-ha-server, observability's Alloy) can sit at
 normal, not a failure, as long as no pod is actually crash-looping.
 
 **Verifying a change renders what you expect — render with ArgoCD's own Helm version:**
-`argocd-repo-server` bundles its own Helm (v4.2.1 with ArgoCD v3.5.4 — check
-with `kubectl -n argocd exec deploy/argocd-repo-server -- helm version --short`).
+`argocd-repo-server` bundles its own Helm (v4.3.3 with ArgoCD v3.6.7, seen
+2026-12-16; it can change with every ArgoCD bump, so always check with
+`kubectl -n argocd exec deploy/argocd-repo-server -c argocd-repo-server -- helm version --short`).
 Helm minor versions differ in edge cases (e.g. a `null` value overriding a
 subchart default was kept by one 4.x release and dropped by another), so a
 local `helm template` on a different version can disagree with production.

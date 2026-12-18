@@ -119,11 +119,26 @@ pod readiness alone while the app had crashed at startup; Traefik returned
 the app's ingress and require a 2xx/3xx:
 
 ```bash
-# Private hosts don't resolve from inside the cluster -- target the private
-# Traefik Service directly instead of relying on DNS.
+# Private hosts don't resolve from inside the cluster, so pin the host to the
+# private Traefik Service instead of relying on DNS.
+#
+# From a workstation (where kubectl usually runs): use the private Traefik
+# LoadBalancer IP (10.0.0.90). The 10.43.x ClusterIP is NOT routable off-cluster
+# -- curl against it just times out with 000 (seen 2026-12-16).
+LBIP=$(kubectl -n traefik get svc traefik-production-privateingress \
+  -o jsonpath='{.status.loadBalancer.ingress[0].ip}')
+curl -s -o /dev/null -m 10 --resolve <host>:443:$LBIP -w '%{http_code}\n' https://<host>/
+
+# From inside the cluster (optional cross-check): exec into an existing pod
+# that ships curl (pirate-ship-radarr and muster both do; argocd-repo-server
+# does not) and target the ClusterIP. Read-only -- don't start a debug pod.
 PIP=$(kubectl -n traefik get svc traefik-production-privateingress -o jsonpath='{.spec.clusterIP}')
-curl -s -o /dev/null -m 10 --resolve <host>:443:$PIP -w '%{http_code}\n' https://<host>/
+kubectl -n pirate-ship exec deploy/pirate-ship-radarr -- \
+  curl -s -o /dev/null -m 10 --resolve <host>:443:$PIP -w '%{http_code}\n' https://<host>/
 ```
+
+A `000` means the request never reached Traefik (wrong network path), not
+that the app is down -- switch paths before treating it as a failure.
 
 and scan the logs for startup failures, not just restarts:
 `kubectl -n <ns> logs deploy/<name> | grep -E 'Fatal|Exception'`.
@@ -147,6 +162,23 @@ replacement (seen with ArgoCD's own redis-ha-server, and observability's
 Alloy StatefulSet) can leave health at "Progressing" for several minutes.
 Not a failure by itself — confirm via `kubectl get pods` that nothing is
 actually crash-looping, and that it eventually resolves.
+
+**An ArgoCD bump can restart apps it doesn't touch.** `argocd-repo-server`
+bundles its own Helm, and an ArgoCD upgrade can move that Helm version. ArgoCD
+then re-renders every Helm app with the new Helm; if any rendered ConfigMap
+differs, Reloader rolls the workloads that mount it. On 2026-12-16 the
+ArgoCD 3.6.7 merge (which only changed `bootstrap/argo-cd/kustomization.yaml`)
+re-synced metallb and observability, and Reloader restarted the frr-k8s
+DaemonSet and `alloy-0`. Repo-server was on Helm v4.3.3 at that point; the
+Helm change is the likely cause but wasn't proven. Both recovered. So after
+any ArgoCD bump:
+
+- Record `kubectl -n argocd exec deploy/argocd-repo-server -c argocd-repo-server -- helm version --short`
+  before and after the merge.
+- Run the Phase 3 checks across **all** `*-production` apps, not just
+  `argo-cd`, and check `kubectl -n reloader logs deploy/reloader-production-reloader --since=2h` (or
+  pod restart counts) for rollouts it triggered.
+- Merge ArgoCD bumps off-peak, like the other higher-risk apps.
 
 ## Phase 4 — Snapshot state before touching stateful/network infra
 
